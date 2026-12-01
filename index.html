@@ -99,7 +99,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%;
 
  <div class="reihe" id="reihe2">
   <div class="gruppe" id="formen" role="group" aria-label="Form" hidden>
-    <button data-form="achse" aria-pressed="true">Spiegelachse</button>
+    <button data-form="gerade" aria-pressed="true">Gerade</button>
     <button data-form="strecke" aria-pressed="false">Strecke</button>
     <button data-form="rechteck" aria-pressed="false">Rechteck</button>
     <button data-form="dreieck" aria-pressed="false">Dreieck</button>
@@ -211,7 +211,7 @@ let geoAn = false;
 const geo = { x: W / 2, y: H * 0.34, rot: 0, L: 560 };
 const zk = { gesetzt: false, cx: 0, cy: 0, r: 220, a: 0, fix: false };
 let zug = null, aktion = null;
-let formArt = 'achse', formPkt = [];
+let formArt = 'gerade', formPkt = [];
 const CMW = 50;                     // Welteinheiten pro Zentimeter
 let grobeEingabe = false;           // zuletzt mit dem Finger bedient
 let letzterTipp = { t: 0, x: 0, y: 0 };
@@ -319,7 +319,7 @@ function setzeWelt(bw, bh) {
   striche = striche.map(st => {
     if (st.typ === 'bogen')
       return { ...st, cx: st.cx * fx, cy: st.cy * fy, r: st.r * fm };
-    if (st.typ === 'achse')
+    if (st.typ === 'gerade')
       return { ...st, a: um(st.a), b: um(st.b) };
     return { ...st, pts: st.pts.map(um) };
   });
@@ -332,7 +332,7 @@ function setzeWelt(bw, bh) {
 }
 
 /* ---------- Striche ---------- */
-function achsEnden(s) {
+function geradenEnden(s) {
   const dx = s.b.x - s.a.x, dy = s.b.y - s.a.y;
   const l = Math.hypot(dx, dy) || 1;
   const k = (W + H) * 2 / l;
@@ -345,8 +345,8 @@ function einStrich(g, s) {
   g.beginPath();
   if (s.typ === 'bogen') {
     g.arc(s.cx, s.cy, s.r, s.a0, s.a1, s.gegen);
-  } else if (s.typ === 'achse') {
-    const [p, q] = achsEnden(s);
+  } else if (s.typ === 'gerade') {
+    const [p, q] = geradenEnden(s);
     g.moveTo(p.x, p.y); g.lineTo(q.x, q.y);
   } else {
     s.pts.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y));
@@ -652,8 +652,8 @@ function teile() {
   const str = [], bog = [];
   for (const st of striche) {
     if (st.typ === 'bogen') { bog.push(st); continue; }
-    if (st.typ === 'achse') {
-      const [a, b] = achsEnden(st); str.push([a, b]); continue;
+    if (st.typ === 'gerade') {
+      const [a, b] = geradenEnden(st); str.push([a, b]); continue;
     }
     if (st.pts.length > 9) continue;
     for (let k = 1; k < st.pts.length; k++) str.push([st.pts[k - 1], st.pts[k]]);
@@ -682,7 +682,7 @@ function fangZiele() {
   const z = [];
   for (const q of punkte) z.push(q);
   for (const st of striche) {
-    if (st.typ === 'achse') { z.push(st.a); z.push(st.b); }
+    if (st.typ === 'gerade') { z.push(st.a); z.push(st.b); }
     else if (st.typ === 'linie') {
       if (st.pts.length <= 8) for (const q of st.pts) z.push(q);
       else { z.push(st.pts[0]); z.push(st.pts[st.pts.length - 1]); }
@@ -889,8 +889,8 @@ function text() {
   } else if (werkzeug === 'geo') hinweis.textContent =
     'Schieben: hineinfassen. Drehen: Griff über der langen Kante. Größe: Griff am rechten Ende. Winkel abtragen: mit „Punkt" auf die Skala tippen.';
   else if (werkzeug === 'form') hinweis.textContent =
-    formArt === 'achse'
-      ? 'Von einem Ende zum anderen ziehen. Nahe an 45° rastet die Richtung ein.'
+    formArt === 'gerade'
+      ? 'Zwei Stellen verbinden – die Gerade läuft über das ganze Blatt weiter. Nahe an einem Punkt rastet sie ein, das zeigt ein roter Ring.'
       : formArt === 'strecke'
       ? 'Von einem Ende zum anderen ziehen. Nur nahe an einem vorhandenen Punkt rastet sie ein – das zeigt ein roter Ring.'
       : formArt === 'rechteck'
@@ -929,8 +929,8 @@ function radiere(p) {
       t = n(t);
       if (t <= s.a1 || t - 2 * Math.PI >= s.a0)
         d = Math.abs(abst(p, { x: s.cx, y: s.cy }) - s.r);
-    } else if (s.typ === 'achse') {
-      const [a, b] = achsEnden(s);
+    } else if (s.typ === 'gerade') {
+      const [a, b] = geradenEnden(s);
       d = abstStrecke(p, a, b);
     } else {
       for (let k = 1; k < s.pts.length; k++)
@@ -1118,15 +1118,15 @@ function runter(e) {
   if (werkzeug === 'geo' || werkzeug === 'zirkel') return;
 
   if (werkzeug === 'form') {
-    const q = fang(p, formArt === 'achse' ? 24 : 11);
+    const q = fang(p, 11);
     if (formArt === 'rechteck') {
       zug = { typ: 'linie', pts: [q, q, q, q, q], farbe, breite };
       aktion = { art: 'form2', a: q };
       ui(); return;
     }
-    if (formArt === 'achse' || formArt === 'strecke') {
-      zug = formArt === 'achse'
-        ? { typ: 'achse', a: q, b: q, farbe, breite: Math.max(3, breite - 1) }
+    if (formArt === 'gerade' || formArt === 'strecke') {
+      zug = formArt === 'gerade'
+        ? { typ: 'gerade', a: q, b: q, farbe, breite: Math.max(3, breite - 1) }
         : { typ: 'linie', pts: [q, q], farbe, breite };
       aktion = { art: 'form2', a: q };
       ui(); return;
@@ -1212,8 +1212,7 @@ function bewegen(e) {
     geo.rot = aktion.rot0 + (Math.atan2(p.y - geo.y, p.x - geo.x)
       - aktion.start);
   } else if (aktion.art === 'form2') {
-    // Die Spiegelachse soll waagrecht und senkrecht sauber einrasten,
-    // eine Strecke dagegen so wenig wie möglich.
+    // So wenig Einrasten wie möglich: nur auf vorhandene Punkte.
     if (formArt === 'rechteck') {
       const f = fang(p, 11);
       zug.gefangen = f !== p ? f : null;
@@ -1224,12 +1223,12 @@ function bewegen(e) {
         + cm(Math.abs(f.y - a.y)).toFixed(1).replace('.', ',') + ' cm';
       ui(); return;
     }
-    const achse = zug.typ === 'achse';
-    let q = winkelFang(aktion.a, p, achse ? 0.105 : 0);
-    const f = fang(p, achse ? 24 : 11);
+    const gerade = zug.typ === 'gerade';
+    let q = winkelFang(aktion.a, p, 0);
+    const f = fang(p, 11);
     zug.gefangen = f !== p ? f : null;
     if (f !== p) q = f;
-    if (achse) zug.b = q; else zug.pts = [aktion.a, q];
+    if (gerade) zug.b = q; else zug.pts = [aktion.a, q];
     const dx = q.x - aktion.a.x, dy = q.y - aktion.a.y;
     let w = -Math.atan2(dy, dx) * 180 / Math.PI;
     if (w < 0) w += 180;
@@ -1275,7 +1274,7 @@ function hoch(e) {
   }
   if (aktion.art === 'form2' && zug) {
     const a = aktion.a;
-    const b = zug.typ === 'achse' ? zug.b
+    const b = zug.typ === 'gerade' ? zug.b
       : formArt === 'rechteck' ? zug.pts[2] : zug.pts[1];
     const gut = formArt === 'rechteck'
       ? Math.abs(b.x - a.x) > 8 && Math.abs(b.y - a.y) > 8
