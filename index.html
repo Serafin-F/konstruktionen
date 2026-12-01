@@ -280,13 +280,16 @@ function festhalten(sx, sy, z0) {
 function sichtZurueck() { sicht.z = 1; sicht.px = 0; sicht.py = 0; alles(); }
 
 /* ---------- Hintergrund ---------- */
+// Kariert wie im Schulheft: 5 mm, hellblau. Zwei Kästchen sind ein
+// Zentimeter, die cm-Teilung des Geodreiecks trifft jede zweite Linie.
+const KAESTCHEN = CMW / 2;
 function raster(g) {
   g.save();
-  g.strokeStyle = '#E6E8E4'; g.lineWidth = 1;
-  for (let x = 0; x <= W; x += 50) {
+  g.strokeStyle = '#BCD6EC'; g.lineWidth = 1;
+  for (let x = 0; x <= W; x += KAESTCHEN) {
     g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke();
   }
-  for (let y = 0; y <= H; y += 50) {
+  for (let y = 0; y <= H; y += KAESTCHEN) {
     g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke();
   }
   g.restore();
