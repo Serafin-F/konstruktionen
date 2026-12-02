@@ -202,6 +202,10 @@ let skala = 1, offX = 0, offY = 0;
 const sicht = { z: 1, px: 0, py: 0 };
 const zeiger = new Map();
 let geste = null;
+let stiftAktiv = false;          // ein Stiftstrich läuft gerade
+function tipps() {               // nur Finger, nie der Stift
+  return [...zeiger.values()].filter(z => z.typ === 'touch');
+}
 let werkzeug = 'stift', farbe = '#16181C', breite = 5;
 let striche = [], punkte = [], bild = null;
 let nurStift = false;
@@ -242,6 +246,10 @@ function messen() {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
   alles();
+}
+function zuWeltS(q) {            // Schirmpunkt (schon ohne Rand) -> Welt
+  return { x: (q.x - offX - sicht.px) / (skala * sicht.z),
+           y: (q.y - offY - sicht.py) / (skala * sicht.z) };
 }
 function zuWelt(e) {
   const r = buehne.getBoundingClientRect();
@@ -346,6 +354,12 @@ function einStrich(g, s) {
   } else if (s.typ === 'gerade') {
     const [p, q] = geradenEnden(s);
     g.moveTo(p.x, p.y); g.lineTo(q.x, q.y);
+  } else if (s.pts.length === 1) {
+    // Schon der erste Kontakt hinterlässt sichtbar Tinte, nicht erst
+    // die Bewegung danach.
+    g.arc(s.pts[0].x, s.pts[0].y, Math.max(1, s.breite / 2), 0, 7);
+    g.fillStyle = s.farbe; g.fill();
+    return;
   } else {
     s.pts.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y));
   }
@@ -535,6 +549,9 @@ function zeichneGeo(g) {
   g.beginPath(); g.arc(h.x, h.y, 11, 0.6, 5.2);
   g.lineWidth = 3.4; g.stroke();
   g.restore();
+}
+function kantenWinkel() {        // Neigung der langen Kante, 0 bis 179 Grad
+  return Math.round(((-geo.rot * 180 / Math.PI) % 180 + 180) % 180);
 }
 function winkelRadius() { return Math.max(96, geo.L * 0.6); }
 // Abstand vom Nullpunkt bis zur schrägen Außenkante in Richtung d
@@ -878,7 +895,7 @@ function text() {
     else hinweis.textContent =
       'Öffnung fixiert. Auf der gestrichelten Kreislinie dort antippen, wo der Bogen beginnen soll, und so weit ziehen wie nötig. Ganzer Kreis: „Vollkreis".';
   } else if (werkzeug === 'geo') hinweis.textContent =
-    'Schieben: hineinfassen. Drehen: Griff über der langen Kante. Größe: Griff am rechten Ende. Winkel abtragen: mit „Punkt" auf die Skala tippen.';
+    'Schieben: hineinfassen. Drehen: mit zwei Fingern darauf, oder am Griff über der langen Kante – der Winkel steht dabei hier. Größe: Griff am rechten Ende.';
   else if (werkzeug === 'form') hinweis.textContent =
     formArt === 'gerade'
       ? 'Zwei Stellen verbinden – die Gerade läuft über das ganze Blatt weiter. Nahe an einem Punkt rastet sie ein, das zeigt ein roter Ring.'
@@ -1039,16 +1056,29 @@ function runter(e) {
   grobeEingabe = e.pointerType === 'touch';
   if (e.pointerType === 'pen' && !nurStift) { nurStift = true; penAnzeige(); }
   if (handballen(e)) return;
-  zeiger.set(e.pointerId, schirm(e));
-  if (zeiger.size === 2) {                      // zwei Finger: zoomen/schieben
-    abbrechen();
-    const [a, b] = [...zeiger.values()];
-    geste = { d: Math.hypot(a.x - b.x, a.y - b.y),
-              mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2,
-              z0: sicht.z, px0: sicht.px, py0: sicht.py };
-    return;
+  const s0 = schirm(e);
+  zeiger.set(e.pointerId, { x: s0.x, y: s0.y, typ: e.pointerType });
+
+  if (e.pointerType === 'touch') {
+    // Während der Stift zeichnet, zählen Finger gar nicht - sonst bricht
+    // eine aufliegende Hand den Strich ab.
+    if (stiftAktiv) return;
+    const f = tipps();
+    if (f.length === 2) {
+      abbrechen();
+      const [a, b] = f;
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      const beide = geoAn && [a, b].every(q => imDreieck(zuWeltS(q)));
+      geste = beide
+        ? { art: 'geo', w0: Math.atan2(b.y - a.y, b.x - a.x), rot0: geo.rot,
+            mx, my, gx0: geo.x, gy0: geo.y }
+        : { art: 'blatt', d: Math.hypot(a.x - b.x, a.y - b.y), mx, my,
+            z0: sicht.z, px0: sicht.px, py0: sicht.py };
+      return;
+    }
+    if (f.length > 2) return;
   }
-  if (zeiger.size > 2) return;
+  if (e.pointerType === 'pen') stiftAktiv = true;
   // Gesperrter Finger: er darf die Werkzeuge weiter bedienen,
   // nur nicht zeichnen, radieren oder Punkte setzen.
   // In der Auswahl wird nie gezeichnet, darum darf auch der gesperrte
@@ -1155,11 +1185,27 @@ function runter(e) {
 
 function bewegen(e) {
   if (handballen(e)) return;
-  if (zeiger.has(e.pointerId)) zeiger.set(e.pointerId, schirm(e));
-  if (geste && zeiger.size >= 2) {
-    const [a, b] = [...zeiger.values()];
+  if (zeiger.has(e.pointerId)) {
+    const q = schirm(e);
+    zeiger.set(e.pointerId, { x: q.x, y: q.y, typ: e.pointerType });
+  }
+  if (geste && tipps().length >= 2) {
+    const [a, b] = tipps();
     const d = Math.hypot(a.x - b.x, a.y - b.y);
     const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    if (geste.art === 'geo') {
+      // Zwei Finger auf dem Geodreieck: drehen und mitschieben.
+      const w = Math.atan2(b.y - a.y, b.x - a.x);
+      const grad = Math.round((geste.rot0 + (w - geste.w0)) * 180 / Math.PI);
+      geo.rot = grad * Math.PI / 180;           // auf ganze Grad gerundet
+      const k = skala * sicht.z;
+      geo.x = geste.gx0 + (mx - geste.mx) / k;
+      geo.y = geste.gy0 + (my - geste.my) / k;
+      hinweis.textContent = 'Lange Kante ' + kantenWinkel()
+        + '° zur Waagrechten';
+      ui();
+      return;
+    }
     const f = d / (geste.d || 1);
     sicht.z = Math.max(0.35, Math.min(8, geste.z0 * f));
     const k = sicht.z / geste.z0;
@@ -1196,8 +1242,11 @@ function bewegen(e) {
     const dx = p.x - geo.x, dy = p.y - geo.y;
     geo.L = Math.max(170, Math.min(760, Math.abs(dx * c - dy * si)));
   } else if (aktion.art === 'drehen') {
-    geo.rot = aktion.rot0 + (Math.atan2(p.y - geo.y, p.x - geo.x)
+    const roh = aktion.rot0 + (Math.atan2(p.y - geo.y, p.x - geo.x)
       - aktion.start);
+    geo.rot = Math.round(roh * 180 / Math.PI) * Math.PI / 180;
+    hinweis.textContent = 'Lange Kante ' + kantenWinkel()
+      + '° zur Waagrechten';
   } else if (aktion.art === 'form2') {
     // So wenig Einrasten wie möglich: nur auf vorhandene Punkte.
     if (formArt === 'rechteck') {
@@ -1248,8 +1297,9 @@ function bewegen(e) {
 }
 
 function hoch(e) {
+  if (e.pointerType === 'pen') stiftAktiv = false;
   if (e && e.pointerId !== undefined) zeiger.delete(e.pointerId);
-  if (zeiger.size < 2) geste = null;
+  if (tipps().length < 2) geste = null;
   if (!aktion) return;
   if (aktion.art === 'ansicht') { aktion = null; return; }
   if (aktion.art === 'malen' && zug) {
