@@ -203,6 +203,7 @@ const sicht = { z: 1, px: 0, py: 0 };
 const zeiger = new Map();
 let geste = null;
 let stiftAktiv = false;          // ein Stiftstrich läuft gerade
+let umschalt = false;            // Umschalttaste beim Aufsetzen
 function tipps() {               // nur Finger, nie der Stift
   return [...zeiger.values()].filter(z => z.typ === 'touch');
 }
@@ -541,13 +542,6 @@ function zeichneGeo(g) {
     g.beginPath(); g.moveTo(p1.x, p1.y); g.lineTo(p2.x, p2.y);
     g.lineWidth = 2.4; g.stroke();
   }
-  // Dreh-Griff
-  const h = dreh(0, -70);
-  g.beginPath(); g.arc(h.x, h.y, 26, 0, 7);
-  g.fillStyle = 'rgba(74,127,168,0.22)'; g.fill();
-  g.strokeStyle = '#4A7FA8'; g.lineWidth = 3; g.stroke();
-  g.beginPath(); g.arc(h.x, h.y, 11, 0.6, 5.2);
-  g.lineWidth = 3.4; g.stroke();
   g.restore();
 }
 function kantenWinkel() {        // Neigung der langen Kante, 0 bis 179 Grad
@@ -577,7 +571,6 @@ function gradAn(p) {               // Grad unter dem Finger, oder null
   if (r < rA - 90 || r > kantenRadius(d) + 30) return null;
   return d;
 }
-function griff() { return dreh(0, -70); }
 function griffGroesse() { return dreh(geo.L, 0); }
 function imDreieck(p) {
   const L = geo.L;
@@ -895,7 +888,7 @@ function text() {
     else hinweis.textContent =
       'Öffnung fixiert. Auf der gestrichelten Kreislinie dort antippen, wo der Bogen beginnen soll, und so weit ziehen wie nötig. Ganzer Kreis: „Vollkreis".';
   } else if (werkzeug === 'geo') hinweis.textContent =
-    'Schieben: hineinfassen. Drehen: mit zwei Fingern darauf, oder am Griff über der langen Kante – der Winkel steht dabei hier. Größe: Griff am rechten Ende.';
+    'Schieben: hineinfassen. Drehen: zwei Finger darauf legen, mit der Maus Umschalt + ziehen – der Winkel steht dabei hier. Größe: Griff am rechten Ende.';
   else if (werkzeug === 'form') hinweis.textContent =
     formArt === 'gerade'
       ? 'Zwei Stellen verbinden – die Gerade läuft über das ganze Blatt weiter. Nahe an einem Punkt rastet sie ein, das zeigt ein roter Ring.'
@@ -1035,7 +1028,9 @@ function werkzeugGriff(p, nurGriff) {
     if (abst(p, griffGroesse()) < gz(46)) {
       aktion = { art: 'groesse' }; return true;
     }
-    if (abst(p, griff()) < gz(46)) {
+    // Mit der Maus gibt es keine zwei Finger: Umschalttaste gedrückt
+    // halten und ins Dreieck fassen dreht.
+    if (umschalt && imDreieck(p)) {
       aktion = { art: 'drehen', start: Math.atan2(p.y - geo.y, p.x - geo.x),
                  rot0: geo.rot };
       return true;
@@ -1054,6 +1049,7 @@ function werkzeugGriff(p, nurGriff) {
 
 function runter(e) {
   grobeEingabe = e.pointerType === 'touch';
+  umschalt = !!e.shiftKey;
   if (e.pointerType === 'pen' && !nurStift) { nurStift = true; penAnzeige(); }
   if (handballen(e)) return;
   const s0 = schirm(e);
@@ -1196,8 +1192,7 @@ function bewegen(e) {
     if (geste.art === 'geo') {
       // Zwei Finger auf dem Geodreieck: drehen und mitschieben.
       const w = Math.atan2(b.y - a.y, b.x - a.x);
-      const grad = Math.round((geste.rot0 + (w - geste.w0)) * 180 / Math.PI);
-      geo.rot = grad * Math.PI / 180;           // auf ganze Grad gerundet
+      geo.rot = geste.rot0 + (w - geste.w0);   // stufenlos, kein Einrasten
       const k = skala * sicht.z;
       geo.x = geste.gx0 + (mx - geste.mx) / k;
       geo.y = geste.gy0 + (my - geste.my) / k;
@@ -1242,9 +1237,8 @@ function bewegen(e) {
     const dx = p.x - geo.x, dy = p.y - geo.y;
     geo.L = Math.max(170, Math.min(760, Math.abs(dx * c - dy * si)));
   } else if (aktion.art === 'drehen') {
-    const roh = aktion.rot0 + (Math.atan2(p.y - geo.y, p.x - geo.x)
+    geo.rot = aktion.rot0 + (Math.atan2(p.y - geo.y, p.x - geo.x)
       - aktion.start);
-    geo.rot = Math.round(roh * 180 / Math.PI) * Math.PI / 180;
     hinweis.textContent = 'Lange Kante ' + kantenWinkel()
       + '° zur Waagrechten';
   } else if (aktion.art === 'form2') {
@@ -1535,11 +1529,13 @@ let safGeste = null;
     const imBlatt = buehne.contains(e.target) || e.target === document.body
       || e.target === document.documentElement;
     if (art === 'gesturestart') {
-      safGeste = imBlatt ? { z: sicht.z } : null;
+      safGeste = (imBlatt && !geste) ? { z: sicht.z } : null;
       return;
     }
     if (art === 'gestureend') { safGeste = null; return; }
-    if (!safGeste || !e.scale) return;
+    // Laeuft schon eine Geste ueber die Zeigerereignisse, gehoert sie
+    // dieser - sonst zoomt das Blatt beim Drehen des Geodreiecks mit.
+    if (geste || !safGeste || !e.scale) return;
     const s0 = schirm(e);
     const z0 = sicht.z;
     sicht.z = Math.max(0.35, Math.min(8, safGeste.z * e.scale));
