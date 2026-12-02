@@ -4,9 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Konstruktionen</title>
+<title>Geo-Tafel</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <style>
 /* Layout: Werkzeugleiste oben, darunter die Zeichenfläche über die volle Höhe */
 :root {
@@ -18,7 +17,8 @@
   --aktiv: #16181C;
   --rot: #B03A2E;
   --blau: #4A7FA8;
-  --text: 'Inter', system-ui, -apple-system, sans-serif;
+  /* Systemschrift: die Seite lädt nichts von aussen und läuft offline */
+  --text: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -364,7 +364,7 @@ function zeichneInk() {
   punkte.forEach(p => {
     gINK.fillStyle = p.farbe || '#16181C';
     gINK.beginPath(); gINK.arc(p.x, p.y, 9, 0, 7); gINK.fill();
-    gINK.font = '700 34px Inter, sans-serif';
+    gINK.font = '700 34px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
     gINK.fillText(p.name, p.x + 16, p.y - 16);
   });
 }
@@ -401,7 +401,7 @@ function zeichneGeo(g) {
       if (ganz && i > 0) {
         const pz = dreh(sg * i, 25 + fz * 0.85);
         g.save(); g.translate(pz.x, pz.y); g.rotate(geo.rot);
-        g.font = '500 ' + fz.toFixed(0) + 'px Inter, sans-serif';
+        g.font = '500 ' + fz.toFixed(0) + 'px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
         g.fillStyle = '#4A7FA8';
         g.fillText(String(i / CMW), 0, 0);
         g.restore();
@@ -428,7 +428,7 @@ function zeichneGeo(g) {
     g.beginPath(); g.moveTo(q1.x, q1.y); g.lineTo(q2.x, q2.y); g.stroke();
     if (hw > 120) {
       g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.font = '400 ' + fp.toFixed(0) + 'px Inter, sans-serif';
+      g.font = '400 ' + fp.toFixed(0) + 'px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
       g.fillStyle = 'rgba(74,127,168,0.8)';
       for (const sg of [1, -1]) {
         const pz = dreh(sg * Math.min(hw * 0.5, 100), d - fp * 0.95);
@@ -508,7 +508,7 @@ function zeichneGeo(g) {
       g.save();
       g.translate(pt.x, pt.y); g.rotate(geo.rot);
       g.font = (gross ? '700 ' : '500 ')
-        + (gross ? fs : fs * 0.82).toFixed(0) + 'px Inter, sans-serif';
+        + (gross ? fs : fs * 0.82).toFixed(0) + 'px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
       g.globalAlpha = gross ? 1 : 0.5;
       g.fillText(String(zahl), 0, 0);
       g.restore();
@@ -754,7 +754,8 @@ function zeichneZirkel(g) {
   const H = { x: hx, y: hy };
   g.save();
   // Öffnung
-  g.strokeStyle = zk.fix ? 'rgba(176,58,46,0.32)' : 'rgba(176,58,46,0.16)';
+  g.strokeStyle = !zk.fix ? 'rgba(176,58,46,0.16)'
+    : werkzeug === 'zirkel' ? 'rgba(176,58,46,0.5)' : 'rgba(176,58,46,0.3)';
   g.lineWidth = 2; g.setLineDash([9, 10]);
   g.beginPath(); g.arc(zk.cx, zk.cy, zk.r, 0, 7); g.stroke();
   g.setLineDash([]);
@@ -816,12 +817,6 @@ function zeichneZirkel(g) {
     g.stroke(); g.setLineDash([]);
   }
   // Hinweis zum Abschlagen
-  if (zk.fix && werkzeug === 'zirkel') {   // zeigt, wo der Bogen liefe
-    g.strokeStyle = 'rgba(176,58,46,0.3)'; g.lineWidth = 1.5;
-    g.setLineDash([9, 9]);
-    g.beginPath(); g.arc(zk.cx, zk.cy, zk.r, 0, 7); g.stroke();
-    g.setLineDash([]);
-  }
   if (zk.fix && !(aktion && aktion.art === 'bogen')) {
     const a = zk.a;
     g.strokeStyle = '#B03A2E'; g.lineWidth = 4; g.setLineDash([]);
@@ -834,7 +829,7 @@ function zeichneZirkel(g) {
     g.lineTo(px - tx * 6 + Math.cos(ae) * 13, py - ty * 6 + Math.sin(ae) * 13);
     g.lineTo(px - tx * 6 - Math.cos(ae) * 13, py - ty * 6 - Math.sin(ae) * 13);
     g.closePath(); g.fillStyle = '#B03A2E'; g.fill();
-    g.font = '600 30px Inter, sans-serif'; g.fillStyle = '#B03A2E';
+    g.font = '600 30px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif'; g.fillStyle = '#B03A2E';
     const tx0 = -Math.sin(a), ty0 = Math.cos(a);
     const lx = Math.max(40, Math.min(W - 230, s.x + tx0 * 70 + 16));
     const ly = Math.max(60, Math.min(H - 30, s.y + ty0 * 70 + 10));
