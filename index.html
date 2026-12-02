@@ -136,7 +136,6 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%;
   <button class="flach" id="loesen">Öffnung lösen</button>
   <button class="flach" id="vollkreis">Vollkreis</button>
   <span class="mass" id="zkmass">Öffnung 4,4 cm</span>
-  <button class="flach" id="strich" aria-pressed="false">Punkte: A′</button>
  </div>
 
  <div class="reihe">
@@ -206,7 +205,6 @@ let geste = null;
 let werkzeug = 'stift', farbe = '#16181C', breite = 5;
 let striche = [], punkte = [], bild = null;
 let nurStift = false;
-let strichModus = false;
 let geoAn = false;
 const geo = { x: W / 2, y: H * 0.34, rot: 0, L: 560 };
 const zk = { gesetzt: false, cx: 0, cy: 0, r: 220, a: 0, fix: false };
@@ -361,11 +359,9 @@ function zeichneInk() {
   gINK.restore();
   setz(gINK);
   striche.forEach(s => einStrich(gINK, s));
-  punkte.forEach(p => {
+  punkte.forEach(p => {          // nur der Punkt, beschriftet wird von Hand
     gINK.fillStyle = p.farbe || '#16181C';
     gINK.beginPath(); gINK.arc(p.x, p.y, 9, 0, 7); gINK.fill();
-    gINK.font = '700 34px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
-    gINK.fillText(p.name, p.x + 16, p.y - 16);
   });
 }
 
@@ -903,10 +899,9 @@ function text() {
     ? 'Nahe an einer Kante des Geodreiecks wird die Linie automatisch gerade.'
     : 'Frei zeichnen.';
   else if (werkzeug === 'punkt') hinweis.textContent =
-    (strichModus
-      ? 'Tippen setzt A′, B′, C′ … Auf einen Punkt tippen löscht ihn wieder.'
-      : 'Tippen setzt A, B, C … Auf einen Punkt tippen löscht ihn wieder. Für Bildpunkte auf „Punkte: A′" umschalten.')
-    + (geoAn ? ' Auf der Winkelskala rastet der Punkt auf den ganzen Grad ein.' : '');
+    'Tippen setzt einen Punkt, nochmal darauf tippen löscht ihn. Er rastet '
+    + 'auf vorhandene Punkte, Ecken und Schnittpunkte ein.'
+    + (geoAn ? ' Auf der Winkelskala rastet er auf den ganzen Grad ein.' : '');
   else hinweis.textContent =
     'Über Linien und Punkte fahren löscht sie – ganze Striche, nicht Stellen.';
 }
@@ -961,14 +956,14 @@ function handballen(e) {
 const REIHE2 = {
   stift:  ['farben', 'staerken'],
   form:   ['formen', 'farben', 'staerken'],
-  punkt:  ['farben', 'strich'],
+  punkt:  ['farben'],
   zirkel: ['farben', 'staerken', 'loesen', 'vollkreis', 'zkmass'],
   geo: [], wahl: [], weg: []
 };
 function leisteAnzeigen() {
   const zeig = REIHE2[werkzeug] || [];
   for (const id of ['formen', 'farben', 'staerken', 'loesen', 'vollkreis',
-                    'zkmass', 'strich'])
+                    'zkmass'])
     document.getElementById(id).hidden = !zeig.includes(id);
   document.getElementById('reihe2').hidden = zeig.length === 0;
 }
@@ -1091,10 +1086,7 @@ function runter(e) {
     const ziel = grad === null ? gf
       : gradPunkt(grad, Math.max(winkelRadius(), kantenRadius(grad) + 16));
     merke();
-    const namen = 'ABCDEFGHIJKL';
-    const n = punkte.filter(q => q.strich === strichModus).length;
-    punkte.push({ x: ziel.x, y: ziel.y, strich: strichModus, farbe,
-      name: namen[n % 12] + (strichModus ? '\u2032' : '') });
+    punkte.push({ x: ziel.x, y: ziel.y, farbe });
     zeichneInk();
     if (grad === null && gf !== p) hinweis.textContent =
       'Punkt eingerastet – auf einen vorhandenen Punkt, eine Ecke oder '
@@ -1369,13 +1361,6 @@ knopfZk.addEventListener('click', () => {
     waehle('zirkel');
   }
   zkAnzeige(); ui(); text();
-});
-const knopfStrich = document.getElementById('strich');
-knopfStrich.addEventListener('click', () => {
-  strichModus = !strichModus;
-  knopfStrich.setAttribute('aria-pressed', String(strichModus));
-  knopfStrich.textContent = strichModus ? 'Punkte: A' : 'Punkte: A′';
-  text();
 });
 const knopfPen = document.getElementById('pen');
 function penAnzeige() {
