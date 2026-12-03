@@ -850,6 +850,24 @@ function alles() {
   zeichneInk();
   ui();
 }
+// Das Geodreieck ist mit seinen Teilungen das mit Abstand teuerste Bild.
+// Es wird deshalb einmal gezeichnet und danach nur noch kopiert, solange
+// es sich nicht bewegt.
+const cGeo = document.createElement('canvas');
+const gGeo = cGeo.getContext('2d');
+let geoSchluessel = '';
+function geoBild() {
+  const key = [geo.x, geo.y, geo.rot, geo.L, skala, sicht.z, sicht.px,
+               sicht.py, cUI.width, cUI.height].join('|');
+  if (key !== geoSchluessel) {
+    cGeo.width = cUI.width; cGeo.height = cUI.height;
+    setz(gGeo);
+    zeichneGeo(gGeo);
+    geoSchluessel = key;
+  }
+  return cGeo;
+}
+
 function ui() {
   zkMass();
   frei(gUI);
@@ -858,7 +876,12 @@ function ui() {
     einStrich(gUI, { typ: 'bogen', cx: zk.cx, cy: zk.cy, r: zk.r,
       a0: aktion.a0, a1: zk.a, gegen: aktion.gegen, farbe, breite });
   }
-  zeichneGeo(gUI);
+  if (geoAn) {
+    gUI.save();
+    gUI.setTransform(1, 0, 0, 1, 0, 0);
+    gUI.drawImage(geoBild(), 0, 0);
+    gUI.restore();
+  }
   if (zug) einStrich(gUI, zug);
   if (zug && zug.gefangen) {            // zeigt, dass hier eingerastet wurde
     gUI.beginPath();
@@ -1169,14 +1192,41 @@ function runter(e) {
     }
   }
   const vs = fest ? aussenVersatz(fest[0], fest[1], 5) : { x: 0, y: 0 };
-  let start = fang(p, 20);
-  if (fest) {
-    const q = aufGerade(start, fest[0], fest[1]);
-    start = { x: q.x + vs.x, y: q.y + vs.y };
-  }
-  zug = { typ: 'linie', pts: [start], farbe, breite, kante: fest, vs };
+  // Kleiner Fangradius: beim Schreiben soll der Strich nicht wegspringen.
+  const start = fang(p, 10);
+  zug = { typ: 'linie', pts: [start], start, farbe, breite,
+          kante: fest, vs };
   aktion = { art: 'malen' };
   ui();
+}
+
+function malPunkt(p) {
+  if (zug.kante) {
+    if (!kantePruefen(p)) return;          // erst prüfen, ob es wirklich
+    const r0 = aufGerade(p, zug.kante[0], zug.kante[1]);  // an der Kante lang geht
+    const q = { x: r0.x + zug.vs.x, y: r0.y + zug.vs.y };
+    const a0 = aufGerade(zug.start, zug.kante[0], zug.kante[1]);
+    zug.pts = [{ x: a0.x + zug.vs.x, y: a0.y + zug.vs.y }, q];
+    return;
+  }
+  if (abst(p, zug.pts[zug.pts.length - 1]) > 2.2) zug.pts.push(p);
+}
+
+// Die Kante führt den Strich erst, wenn er auch wirklich an ihr entlang
+// läuft. Beim Schreiben neben dem Geodreieck bleibt alles freihändig.
+function kantePruefen(p) {
+  if (zug.kanteFest) return true;
+  const d = abst(p, zug.start);
+  if (d < 22) { if (abst(p, zug.pts[zug.pts.length - 1]) > 2.2) zug.pts.push(p);
+                return false; }
+  const kx = zug.kante[1].x - zug.kante[0].x;
+  const ky = zug.kante[1].y - zug.kante[0].y;
+  const kl = Math.hypot(kx, ky) || 1;
+  const sx = (p.x - zug.start.x) / d, sy = (p.y - zug.start.y) / d;
+  const cos = Math.abs((sx * kx + sy * ky) / kl);
+  if (cos > 0.978) { zug.kanteFest = true; return true; }   // bis ca. 12 Grad
+  zug.kante = null; zug.vs = null;                          // frei weiter
+  return false;
 }
 
 function bewegen(e) {
@@ -1223,13 +1273,10 @@ function bewegen(e) {
   const p = zuWelt(e);
   if (aktion.art === 'radieren') { radiere(p); return; }
   if (aktion.art === 'malen' && zug) {
-    let q = p;
-    if (zug.kante) {
-      const r0 = aufGerade(p, zug.kante[0], zug.kante[1]);
-      q = { x: r0.x + zug.vs.x, y: r0.y + zug.vs.y };
-      zug.pts = [zug.pts[0], q];
-    }
-    else if (abst(q, zug.pts[zug.pts.length - 1]) > 2.2) zug.pts.push(q);
+    // Der Stift liefert mehrere Zwischenpunkte je Ereignis - alle nehmen,
+    // sonst wird der Strich eckig.
+    const roh = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    for (const ev of (roh.length ? roh : [e])) malPunkt(zuWelt(ev));
   } else if (aktion.art === 'schieben') {
     geo.x = p.x + aktion.dx; geo.y = p.y + aktion.dy;
   } else if (aktion.art === 'groesse') {
@@ -1301,7 +1348,8 @@ function hoch(e) {
     // als ginge der Stift nicht an.
     if (zug.pts.length === 1)
       zug.pts.push({ x: zug.pts[0].x + 0.01, y: zug.pts[0].y });
-    delete zug.kante; delete zug.vs; merke(); striche.push(zug);
+    delete zug.kante; delete zug.vs; delete zug.start; delete zug.kanteFest;
+    merke(); striche.push(zug);
   }
   if (aktion.art === 'form2' && zug) {
     const a = aktion.a;
