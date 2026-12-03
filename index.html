@@ -1430,6 +1430,20 @@ function hoch(e) {
   zeichneInk(); ui(); text();
 }
 
+// iPadOS wertet ein schnelles zweites Aufsetzen als eigene Geste
+// (Doppeltippen, Auswählen, Blättern) und liefert dann kein pointerdown.
+// Das unterbinden wir hier für die Zeichenfläche - und nur für sie,
+// damit die Knöpfe oben normal bedienbar bleiben.
+for (const art of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) {
+  buehne.addEventListener(art, e => {
+    if (diagAn && art !== 'touchmove') {
+      const t = e.changedTouches[0];
+      diag('ROH ' + art + ' finger=' + e.touches.length
+        + (t && t.touchType ? ' art=' + t.touchType : ''));
+    }
+    if (e.cancelable) e.preventDefault();
+  }, { passive: false });
+}
 cUI.addEventListener('pointerdown', runter);
 cUI.addEventListener('pointermove', bewegen);
 cUI.addEventListener('pointerup', hoch);
