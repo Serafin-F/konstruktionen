@@ -1097,7 +1097,12 @@ function runter(e) {
     }
     if (f.length > 2) return;
   }
-  if (e.pointerType === 'pen') stiftAktiv = true;
+  if (e.pointerType === 'pen') {
+    // Der Stift hat Vorrang vor allem: eine Geste, die die aufliegende
+    // Hand gebildet hat, wird verworfen.
+    stiftAktiv = true;
+    geste = null;
+  }
   // Gesperrter Finger: er darf die Werkzeuge weiter bedienen,
   // nur nicht zeichnen, radieren oder Punkte setzen.
   // In der Auswahl wird nie gezeichnet, darum darf auch der gesperrte
@@ -1235,7 +1240,8 @@ function bewegen(e) {
     const q = schirm(e);
     zeiger.set(e.pointerId, { x: q.x, y: q.y, typ: e.pointerType });
   }
-  if (geste && tipps().length >= 2) {
+  if (geste && e.pointerType !== 'pen' && !stiftAktiv
+      && tipps().length >= 2) {
     const [a, b] = tipps();
     const d = Math.hypot(a.x - b.x, a.y - b.y);
     const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
