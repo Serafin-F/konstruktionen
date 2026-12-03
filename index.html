@@ -48,6 +48,11 @@ body {
   align-items: stretch; margin-bottom: 6px; }
 .reihe { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
 [hidden] { display: none !important; }
+#diag { border: 1px solid var(--rand); border-radius: 8px; padding: 6px 8px;
+  margin-top: 6px; background: #FFFDF5; max-height: 34vh; overflow: auto; }
+.diagkopf { display: flex; gap: 8px; align-items: center; margin-bottom: 4px; }
+#diag-text { margin: 0; font: 11px/1.45 ui-monospace, Menlo, Consolas, monospace;
+  white-space: pre-wrap; color: #14161A; }
 .mass { font-size: .83rem; font-weight: 600; color: var(--tinte);
   padding: 0 8px; font-variant-numeric: tabular-nums; }
 .gruppe { display: flex; gap: 3px; background: var(--flaeche);
@@ -153,6 +158,14 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%;
   <button class="flach" id="leeren">Alles löschen</button>
  </div>
   <p class="hinweis" id="hinweis"></p>
+  <div id="diag" hidden>
+    <div class="diagkopf">
+      <strong>Diagnose</strong>
+      <button class="flach" id="diag-kopie">Kopieren</button>
+      <button class="flach" id="diag-leer">Leeren</button>
+    </div>
+    <pre id="diag-text"></pre>
+  </div>
 </div>
 
 <script>
@@ -203,6 +216,27 @@ const sicht = { z: 1, px: 0, py: 0 };
 const zeiger = new Map();
 let geste = null;
 let stiftAktiv = false;          // ein Stiftstrich läuft gerade
+// Diagnose: mit #diagnose in der Adresse einschalten
+let diagAn = location.hash === '#diagnose';
+const diagZeilen = [];
+let diagT0 = 0, diagZuege = 0;
+function diag(z) {
+  if (!diagAn) return;
+  if (!diagT0) diagT0 = performance.now();
+  diagZeilen.push(String(Math.round(performance.now() - diagT0)).padStart(6)
+    + ' ' + z);
+  if (diagZeilen.length > 120) diagZeilen.shift();
+  const el = document.getElementById('diag-text');
+  if (el) { el.textContent = diagZeilen.join('\n'); el.parentNode.scrollTop = 1e6; }
+}
+function diagLage() {
+  return ' | wz=' + werkzeug + ' akt=' + (aktion ? aktion.art : '-')
+    + ' geste=' + (geste ? geste.art : '-')
+    + ' zeiger=' + zeiger.size + '/' + tipps().length
+    + ' stift=' + (stiftAktiv ? 1 : 0)
+    + ' sperre=' + (nurStift ? 1 : 0)
+    + ' geo=' + (geoAn ? 1 : 0) + ' zk=' + (zk.gesetzt ? 1 : 0);
+}
 let umschalt = false;            // Umschalttaste beim Aufsetzen
 function tipps() {               // nur Finger, nie der Stift
   return [...zeiger.values()].filter(z => z.typ === 'touch');
@@ -1071,6 +1105,11 @@ function werkzeugGriff(p, nurGriff) {
 }
 
 function runter(e) {
+  diag('AB  ' + e.pointerType + ' id=' + e.pointerId
+    + ' druck=' + (e.pressure || 0).toFixed(2)
+    + ' flaeche=' + Math.round(e.width || 0) + 'x' + Math.round(e.height || 0)
+    + ' tasten=' + e.buttons + diagLage());
+  diagZuege = 0;
   grobeEingabe = e.pointerType === 'touch';
   umschalt = !!e.shiftKey;
   if (e.pointerType === 'pen' && !nurStift) { nurStift = true; penAnzeige(); }
@@ -1081,9 +1120,10 @@ function runter(e) {
   if (e.pointerType === 'touch') {
     // Während der Stift zeichnet, zählen Finger gar nicht - sonst bricht
     // eine aufliegende Hand den Strich ab.
-    if (stiftAktiv) return;
+    if (stiftAktiv) { diag('    -> Finger ignoriert, Stift zeichnet'); return; }
     const f = tipps();
     if (f.length === 2) {
+      diag('    -> zwei Finger: Geste');
       abbrechen();
       const [a, b] = f;
       const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
@@ -1102,6 +1142,9 @@ function runter(e) {
     // Hand gebildet hat, wird verworfen.
     stiftAktiv = true;
     geste = null;
+    // Liegengebliebene Finger-Zeiger verwerfen: ein verpasstes Abheben
+    // der Hand darf den Stift nicht dauerhaft stören.
+    for (const [id, z] of zeiger) if (z.typ === 'touch') zeiger.delete(id);
   }
   // Gesperrter Finger: er darf die Werkzeuge weiter bedienen,
   // nur nicht zeichnen, radieren oder Punkte setzen.
@@ -1110,8 +1153,11 @@ function runter(e) {
   const nurGriff = nurStift && e.pointerType === 'touch' && werkzeug !== 'wahl';
   try { cUI.setPointerCapture(e.pointerId); } catch (_) {}
   const p = zuWelt(e);
-  if (werkzeugGriff(p, nurGriff)) return;
-  if (nurGriff) return;
+  if (werkzeugGriff(p, nurGriff)) {
+    diag('    -> Werkzeuggriff: ' + (aktion ? aktion.art : 'gesetzt'));
+    return;
+  }
+  if (nurGriff) { diag('    -> verworfen: Finger gesperrt'); return; }
 
   if (werkzeug === 'wahl') {
     const s0 = schirm(e);
@@ -1202,6 +1248,7 @@ function runter(e) {
   zug = { typ: 'linie', pts: [start], start, farbe, breite,
           kante: fest, vs };
   aktion = { art: 'malen' };
+  diag('    -> malen beginnt' + (fest ? ', Kante in der Nähe' : ''));
   ui();
 }
 
@@ -1235,7 +1282,9 @@ function kantePruefen(p) {
 }
 
 function bewegen(e) {
-  if (handballen(e)) return;
+  if (aktion || geste) diagZuege++;
+  if (handballen(e)) { diag('HAND verworfen ' + e.type + ' ' + e.pointerType
+    + ' ' + Math.round(e.width || 0) + 'x' + Math.round(e.height || 0)); return; }
   if (zeiger.has(e.pointerId)) {
     const q = schirm(e);
     zeiger.set(e.pointerId, { x: q.x, y: q.y, typ: e.pointerType });
@@ -1344,6 +1393,9 @@ function bewegen(e) {
 }
 
 function hoch(e) {
+  diag('AUF ' + e.type + ' ' + e.pointerType + ' id=' + e.pointerId
+    + ' bewegungen=' + diagZuege
+    + ' punkte=' + (zug && zug.pts ? zug.pts.length : '-') + diagLage());
   if (e.pointerType === 'pen') stiftAktiv = false;
   if (e && e.pointerId !== undefined) zeiger.delete(e.pointerId);
   if (tipps().length < 2) geste = null;
@@ -1419,6 +1471,29 @@ document.querySelectorAll('[data-breite]').forEach(b => {
     ui();
   });
 });
+function diagAnzeige() {
+  diagAn = location.hash === '#diagnose';
+  document.getElementById('diag').hidden = !diagAn;
+}
+addEventListener('hashchange', diagAnzeige);
+diagAnzeige();
+{
+  document.getElementById('diag-leer').addEventListener('click', () => {
+    diagZeilen.length = 0; diagT0 = 0;
+    document.getElementById('diag-text').textContent = '';
+  });
+  document.getElementById('diag-kopie').addEventListener('click', async () => {
+    const t = diagZeilen.join('\n');
+    try { await navigator.clipboard.writeText(t); hinweis.textContent =
+      'Diagnose kopiert – im Chat einfügen.'; }
+    catch (_) {
+      const r = document.createRange();
+      r.selectNodeContents(document.getElementById('diag-text'));
+      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      hinweis.textContent = 'Text ist markiert – mit Kopieren übernehmen.';
+    }
+  });
+}
 document.getElementById('vollkreis').addEventListener('click', () => {
   if (!zk.gesetzt) {
     hinweis.textContent = 'Erst den Zirkel einstechen – „Zirkel her", '
